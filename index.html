@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Lista de Alunos</title>
+
+<style>
+*{
+    margin:0;
+    padding:0;
+    box-sizing:border-box;
+}
+
+body{
+    font-family: Arial, Helvetica, sans-serif;
+    background:#f4f6f9;
+    min-height:100vh;
+    display:flex;
+    justify-content:center;
+    align-items:flex-start;
+    padding:30px 15px;
+}
+
+.container{
+    width:100%;
+    max-width:700px;
+    background:white;
+    border-radius:16px;
+    padding:25px;
+    box-shadow:0 10px 30px rgba(0,0,0,.08);
+}
+
+h1{
+    text-align:center;
+    margin-bottom:25px;
+    color:#1f2937;
+}
+
+.form{
+    display:flex;
+    gap:10px;
+    margin-bottom:20px;
+}
+
+input{
+    flex:1;
+    padding:14px;
+    border:1px solid #d1d5db;
+    border-radius:10px;
+    font-size:16px;
+}
+
+input:focus{
+    outline:none;
+    border-color:#2563eb;
+}
+
+button{
+    padding:14px 22px;
+    border:none;
+    border-radius:10px;
+    background:#2563eb;
+    color:white;
+    cursor:pointer;
+    font-weight:bold;
+    transition:.2s;
+}
+
+button:hover{
+    background:#1d4ed8;
+}
+
+.status{
+    margin-bottom:15px;
+    color:#374151;
+    min-height:20px;
+}
+
+.list-container{
+    border:1px solid #e5e7eb;
+    border-radius:12px;
+    overflow:hidden;
+}
+
+.table-header{
+    background:#111827;
+    color:white;
+    padding:14px;
+    font-weight:bold;
+}
+
+ul{
+    list-style:none;
+}
+
+li{
+    padding:14px;
+}
+
+li:nth-child(odd){
+    background:#ffffff;
+}
+
+li:nth-child(even){
+    background:#f9fafb;
+}
+
+.empty{
+    color:#6b7280;
+    text-align:center;
+    padding:20px;
+}
+
+.loading{
+    text-align:center;
+    color:#6b7280;
+    padding:20px;
+}
+
+@media(max-width:600px){
+
+    .form{
+        flex-direction:column;
+    }
+
+    button{
+        width:100%;
+    }
+}
+</style>
+</head>
+<body>
+
+<div class="container">
+
+    <h1>Lista de Alunos</h1>
+
+    <div class="form">
+        <input
+            type="text"
+            id="studentName"
+            placeholder="Digite o nome do aluno"
+        >
+        <button onclick="saveStudent()">
+            Salvar
+        </button>
+    </div>
+
+    <div class="status" id="status"></div>
+
+    <div class="list-container">
+        <div class="table-header">
+            Alunos
+        </div>
+
+        <ul id="studentList">
+            <li class="loading">Carregando...</li>
+        </ul>
+    </div>
+
+</div>
+
+<script>
+
+/*
+=================================================
+CONFIGURAÇÃO
+=================================================
+
+Cole aqui a URL do Web App do Google Apps Script
+após implantar.
+
+Exemplo:
+https://script.google.com/macros/s/XXXXXXXX/exec
+
+=================================================
+*/
+
+const CONFIG = {
+    WEBAPP_URL: https: "//script.google.com/macros/s/AKfycbwu-TIM5vRXnEQborHI764mn9sZ3i0H9tKFDvvKQm2iHVi4MVe0-ypX-iv0VAHpdkFwbA/exec"
+};
+
+function setStatus(msg){
+    document.getElementById("status").textContent = msg;
+}
+
+function jsonp(url){
+    return new Promise((resolve,reject)=>{
+
+        const callbackName =
+            "jsonp_" +
+            Date.now() +
+            "_" +
+            Math.floor(Math.random()*100000);
+
+        window[callbackName] = function(data){
+
+            resolve(data);
+
+            delete window[callbackName];
+
+            script.remove();
+        };
+
+        const script = document.createElement("script");
+
+        script.src =
+            url +
+            (url.includes("?") ? "&" : "?") +
+            "callback=" +
+            callbackName;
+
+        script.onerror = function(){
+
+            reject(new Error("Erro ao carregar JSONP"));
+
+            delete window[callbackName];
+
+            script.remove();
+        };
+
+        document.body.appendChild(script);
+    });
+}
+
+async function loadStudents(){
+
+    try{
+
+        const url =
+            CONFIG.WEBAPP_URL +
+            "?action=list";
+
+        const response = await jsonp(url);
+
+        renderStudents(response.students || []);
+
+    }catch(error){
+
+        console.error(error);
+
+        document.getElementById("studentList").innerHTML =
+            '<li class="empty">Erro ao carregar alunos.</li>';
+    }
+}
+
+function renderStudents(students){
+
+    const list = document.getElementById("studentList");
+
+    if(!students.length){
+
+        list.innerHTML =
+            '<li class="empty">Nenhum aluno cadastrado.</li>';
+
+        return;
+    }
+
+    list.innerHTML = students
+        .map(student =>
+            `<li>${escapeHtml(student.nome)}</li>`
+        )
+        .join("");
+}
+
+async function saveStudent(){
+
+    const input =
+        document.getElementById("studentName");
+
+    const nome =
+        input.value.trim();
+
+    if(!nome){
+
+        alert("Digite o nome do aluno.");
+
+        return;
+    }
+
+    try{
+
+        setStatus("Salvando...");
+
+        const url =
+            CONFIG.WEBAPP_URL +
+            "?action=add&nome=" +
+            encodeURIComponent(nome);
+
+        const response = await jsonp(url);
+
+        if(response.success){
+
+            input.value = "";
+
+            setStatus("Aluno salvo com sucesso.");
+
+            loadStudents();
+
+        }else{
+
+            setStatus(response.message || "Erro.");
+        }
+
+    }catch(error){
+
+        console.error(error);
+
+        setStatus("Erro ao salvar.");
+    }
+}
+
+function escapeHtml(text){
+
+    const div = document.createElement("div");
+
+    div.textContent = text;
+
+    return div.innerHTML;
+}
+
+document
+.getElementById("studentName")
+.addEventListener("keydown", function(e){
+
+    if(e.key === "Enter"){
+        saveStudent();
+    }
+});
+
+loadStudents();
+
+</script>
+
+</body>
+</html>
